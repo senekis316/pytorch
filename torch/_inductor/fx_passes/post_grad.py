@@ -1364,6 +1364,7 @@ def pointless_cumsum_replacement(
     match: Match, shape, fill_value, device, dtype, dim, out_dtype
 ):
     """Based on a pattern in OPTForCausalLM"""
+    fill_value = torch.tensor(fill_value, dtype=dtype).item()
 
     if is_integer_dtype(dtype) or is_boolean_dtype(dtype):
         # match full()'s fill_value cast

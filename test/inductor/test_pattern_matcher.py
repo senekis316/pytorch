@@ -1376,6 +1376,32 @@ class TestPatternMatcher(TestCase):
             self.assertGreaterEqual(counters["inductor"]["pattern_matcher_count"], 1)
             counters.clear()
 
+    @parametrize("device", ("cpu", GPU_TYPE))
+    def test_pointless_cumsum_float32_rounding(self, device):
+        if device != "cpu" and not HAS_GPU:
+            self.skipTest("requires GPU and Triton")
+
+        def fn():
+            # full rounds this value to 1.0 in float32 before cumsum casts it.
+            return torch.full(
+                (1,), 1 - 2**-26, dtype=torch.float32, device=device
+            ).cumsum(0, dtype=torch.int32)
+
+        expected = fn()
+        self.assertEqual(
+            expected, torch.tensor([1], dtype=torch.int32, device=device)
+        )
+
+        counters.clear()
+        actual, (code,) = run_and_get_code(
+            torch.compile(fn, backend="inductor", fullgraph=True)
+        )
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual.dtype, expected.dtype)
+        # CUDA code may mention aten.cumsum in source-mapping comments.
+        self.assertNotIn("torch.ops.aten.cumsum.", code)
+        self.assertGreater(counters["inductor"]["pattern_matcher_count"], 0)
+
     @parametrize(
         "fn",
         [
